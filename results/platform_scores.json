@@ -1,0 +1,5 @@
+{
+ "note": "Score (micro-F1) given by the challenge platform on the test month, where the participants are the same as in the training month with new names. Never used to choose anything.",
+ "LightGBM, 70 features, rows as they are (submitted 2026-11-21)": 0.9285714285714286,
+ "LightGBM, 70 features, trader weights, final model (submitted 2026-12-10)": 0.9523809523809523
+}

@@ -1,0 +1,344 @@
+{
+ "models": {
+  "majority": {
+   "name": "Majority class",
+   "accuracy": 0.5465116279069767,
+   "accuracy low": 0.4418604651162791,
+   "accuracy high": 0.6511627906976745,
+   "balanced accuracy": 0.3333333333333333,
+   "HFT recall": 0.0,
+   "MIX recall": 0.0,
+   "NON HFT recall": 1.0,
+   "HFT found": 0.0,
+   "AUC HFT": 0.5,
+   "Brier score": 0.9069767441860465
+  },
+  "rule": {
+   "name": "Depth-2 rule on two ratios",
+   "accuracy": 0.6732558139534883,
+   "accuracy low": 0.5825581395348838,
+   "accuracy high": 0.7604651162790699,
+   "balanced accuracy": 0.5468439716312058,
+   "HFT recall": 0.30666666666666664,
+   "MIX recall": 0.4083333333333334,
+   "NON HFT recall": 0.9255319148936172,
+   "HFT found": 4.6,
+   "AUC HFT": 0.7552112676056338,
+   "Brier score": 0.5071217480857325
+  },
+  "amf": {
+   "name": "AMF benchmark (forest + thresholds)",
+   "accuracy": 0.772093023255814,
+   "accuracy low": 0.6895348837209302,
+   "accuracy high": 0.8511627906976743,
+   "balanced accuracy": 0.6677718676122932,
+   "HFT recall": 0.31333333333333335,
+   "MIX recall": 0.7708333333333334,
+   "NON HFT recall": 0.9191489361702129,
+   "HFT found": 4.7,
+   "AUC HFT": 0.8964788732394366,
+   "Brier score": 0.3052930141784113
+  },
+  "rfavg": {
+   "name": "Same forest, average of probabilities",
+   "accuracy": 0.805813953488372,
+   "accuracy low": 0.727906976744186,
+   "accuracy high": 0.8790697674418606,
+   "balanced accuracy": 0.7434869976359337,
+   "HFT recall": 0.5533333333333332,
+   "MIX recall": 0.775,
+   "NON HFT recall": 0.902127659574468,
+   "HFT found": 8.299999999999999,
+   "AUC HFT": 0.888075117370892,
+   "Brier score": 0.31224952543164686
+  },
+  "rf70": {
+   "name": "Forest, 70 features, trader weights, average",
+   "accuracy": 0.8081395348837209,
+   "accuracy low": 0.727906976744186,
+   "accuracy high": 0.8825581395348838,
+   "balanced accuracy": 0.731903073286052,
+   "HFT recall": 0.5199999999999999,
+   "MIX recall": 0.7416666666666667,
+   "NON HFT recall": 0.9340425531914892,
+   "HFT found": 7.799999999999999,
+   "AUC HFT": 0.8876056338028169,
+   "Brier score": 0.3064399463263927
+  },
+  "v2": {
+   "name": "LightGBM, 35 features",
+   "accuracy": 0.8058139534883723,
+   "accuracy low": 0.7279069767441861,
+   "accuracy high": 0.877906976744186,
+   "balanced accuracy": 0.7390366430260048,
+   "HFT recall": 0.5666666666666667,
+   "MIX recall": 0.7291666666666667,
+   "NON HFT recall": 0.9212765957446809,
+   "HFT found": 8.5,
+   "AUC HFT": 0.9250704225352113,
+   "Brier score": 0.2788936581670768
+  },
+  "v3": {
+   "name": "LightGBM, 70 features (final)",
+   "accuracy": 0.8186046511627908,
+   "accuracy low": 0.7441860465116279,
+   "accuracy high": 0.8883720930232559,
+   "balanced accuracy": 0.7525827423167849,
+   "HFT recall": 0.5799999999999998,
+   "MIX recall": 0.7458333333333333,
+   "NON HFT recall": 0.9319148936170214,
+   "HFT found": 8.699999999999998,
+   "AUC HFT": 0.9199999999999999,
+   "Brier score": 0.2738003305231011
+  },
+  "v3u": {
+   "name": "LightGBM, 70 features, rows as they are",
+   "accuracy": 0.8220930232558138,
+   "accuracy low": 0.7441860465116279,
+   "accuracy high": 0.8930232558139536,
+   "balanced accuracy": 0.7588534278959811,
+   "HFT recall": 0.5533333333333333,
+   "MIX recall": 0.8083333333333332,
+   "NON HFT recall": 0.9148936170212766,
+   "HFT found": 8.3,
+   "AUC HFT": 0.9050704225352112,
+   "Brier score": 0.2767504118905084
+  },
+  "xgb": {
+   "name": "XGBoost, 70 features",
+   "accuracy": 0.8116279069767441,
+   "accuracy low": 0.7360465116279069,
+   "accuracy high": 0.8825581395348838,
+   "balanced accuracy": 0.7484810874704492,
+   "HFT recall": 0.5866666666666666,
+   "MIX recall": 0.7375,
+   "NON HFT recall": 0.9212765957446809,
+   "HFT found": 8.799999999999999,
+   "AUC HFT": 0.9137089201877935,
+   "Brier score": 0.27944693223505135
+  }
+ },
+ "comparisons": {
+  "rule-majority": {
+   "a": "Majority class",
+   "b": "Depth-2 rule on two ratios",
+   "gain (traders)": 10.899999999999999,
+   "gain low": 4.0,
+   "gain high": 18.0,
+   "p accuracy": 0.002949970500294997,
+   "p accuracy, Nadeau-Bengio": 0.01335988480414459,
+   "balanced accuracy (points)": 21.351063829787236,
+   "p balanced accuracy": 8.99991000089999e-05
+  },
+  "amf-rule": {
+   "a": "Depth-2 rule on two ratios",
+   "b": "AMF benchmark (forest + thresholds)",
+   "gain (traders)": 8.500000000000002,
+   "gain low": 2.1,
+   "gain high": 15.202499999999965,
+   "p accuracy": 0.014679853201467986,
+   "p accuracy, Nadeau-Bengio": 0.08972865683078257,
+   "balanced accuracy (points)": 12.092789598108746,
+   "p balanced accuracy": 0.008529914700852992
+  },
+  "v2-amf": {
+   "a": "AMF benchmark (forest + thresholds)",
+   "b": "LightGBM, 35 features",
+   "gain (traders)": 2.8999999999999995,
+   "gain low": -0.4,
+   "gain high": 6.799999999999999,
+   "p accuracy": 0.14873851261487386,
+   "p accuracy, Nadeau-Bengio": 0.30767593452315584,
+   "balanced accuracy (points)": 7.126477541371158,
+   "p balanced accuracy": 0.07953920460795393
+  },
+  "v3-v2": {
+   "a": "LightGBM, 35 features",
+   "b": "LightGBM, 70 features (final)",
+   "gain (traders)": 1.1,
+   "gain low": -0.1,
+   "gain high": 2.5999999999999996,
+   "p accuracy": 0.14776852231477686,
+   "p accuracy, Nadeau-Bengio": 0.5576523511390512,
+   "balanced accuracy (points)": 1.3546099290780143,
+   "p balanced accuracy": 0.061619383806161936,
+   "Brier a": 0.2788936581670768,
+   "Brier b": 0.2738003305231011,
+   "p Brier": 0.3765562344376556,
+   "p Brier, Nadeau-Bengio": 0.5820497445634542
+  },
+  "v3-amf": {
+   "a": "AMF benchmark (forest + thresholds)",
+   "b": "LightGBM, 70 features (final)",
+   "gain (traders)": 3.9999999999999996,
+   "gain low": 0.6,
+   "gain high": 8.0,
+   "p accuracy": 0.03956960430395696,
+   "p accuracy, Nadeau-Bengio": 0.19908573722494416,
+   "balanced accuracy (points)": 8.481087470449172,
+   "p balanced accuracy": 0.02097979020209798,
+   "HFT recall": {
+    "gain (HFT traders)": 4.0,
+    "low": 1.4000000000000001,
+    "high": 7.0,
+    "p": 0.007449925500744993,
+    "only b finds": 4.0,
+    "only a finds": 0.0
+   }
+  },
+  "rfavg-amf": {
+   "a": "AMF benchmark (forest + thresholds)",
+   "b": "Same forest, average of probabilities",
+   "gain (traders)": 2.8999999999999995,
+   "gain low": -0.6,
+   "gain high": 6.8999999999999995,
+   "p accuracy": 0.16103838961610384,
+   "p accuracy, Nadeau-Bengio": 0.3185023591388239,
+   "balanced accuracy (points)": 7.571513002364067,
+   "p balanced accuracy": 0.03303966960330397
+  },
+  "v3-rf70": {
+   "a": "Forest, 70 features, trader weights, average",
+   "b": "LightGBM, 70 features (final)",
+   "gain (traders)": 0.9,
+   "gain low": -0.3999999999999999,
+   "gain high": 2.3999999999999995,
+   "p accuracy": 0.2668873311266887,
+   "p accuracy, Nadeau-Bengio": 0.6441717591383709,
+   "balanced accuracy (points)": 2.067966903073286,
+   "p balanced accuracy": 0.05173948260517395,
+   "Brier a": 0.3064399463263927,
+   "Brier b": 0.2738003305231011,
+   "p Brier": 0.005869941300586994,
+   "p Brier, Nadeau-Bengio": 0.020635357104745455
+  },
+  "v3-v3u": {
+   "a": "LightGBM, 70 features, rows as they are",
+   "b": "LightGBM, 70 features (final)",
+   "gain (traders)": -0.2999999999999998,
+   "gain low": -2.6999999999999997,
+   "gain high": 1.7000000000000002,
+   "p accuracy": 0.8688113118868811,
+   "p accuracy, Nadeau-Bengio": 0.8700505923112726,
+   "balanced accuracy (points)": -0.6270685579196216,
+   "p balanced accuracy": 0.7103928960710393,
+   "Brier a": 0.2767504118905084,
+   "Brier b": 0.2738003305231011,
+   "p Brier": 0.7568824311756882,
+   "p Brier, Nadeau-Bengio": 0.7849041298330222,
+   "HFT recall": {
+    "gain (HFT traders)": 0.4,
+    "low": -0.10000000000000003,
+    "high": 1.1,
+    "p": 0.4967950320496795,
+    "only b finds": 0.5,
+    "only a finds": 0.1
+   }
+  },
+  "xgb-v3": {
+   "a": "LightGBM, 70 features (final)",
+   "b": "XGBoost, 70 features",
+   "gain (traders)": -0.6,
+   "gain low": -2.4000000000000004,
+   "gain high": 0.9999999999999999,
+   "p accuracy": 0.6027239727602723,
+   "p accuracy, Nadeau-Bengio": 0.7535470409469115,
+   "balanced accuracy (points)": -0.4101654846335697,
+   "p balanced accuracy": 0.7324426755732443,
+   "Brier a": 0.2738003305231011,
+   "Brier b": 0.27944693223505135,
+   "p Brier": 0.3116168838311617,
+   "p Brier, Nadeau-Bengio": 0.5345566504636005
+  }
+ },
+ "checks": {
+  "top": {
+   "15": {
+    "final": 10.2,
+    "AMF votes": 9.6
+   },
+   "20": {
+    "final": 11.7,
+    "AMF votes": 10.6
+   },
+   "30": {
+    "final": 13.7,
+    "AMF votes": 12.2
+   }
+  },
+  "top 20, final vs AMF": {
+   "difference": 1.0999999999999996,
+   "low": -0.8609999999999991,
+   "high": 3.200000000000001,
+   "p": 0.26394721055788845
+  },
+  "calibration of the final model": {
+   "ECE": 0.030249463034512928,
+   "HFT score >= 0.5: share HFT": 0.8279569892473119,
+   "HFT score >= 0.5: mean score": 0.8312186525139313
+  },
+  "known traders": {
+   "amf": 0.9007953879226109,
+   "v3": 0.9692573773695523,
+   "v3u": 0.9692433717673115
+  },
+  "fingerprint": {
+   "rows": 0.9066684038746554,
+   "traders": 0.6509803921568627,
+   "most active": 0.09621928687400594,
+   "class": 0.971611103802081
+  },
+  "importance by family": {
+   "Order ratios (OTR, OCR, OMR)": -0.012401960889404507,
+   "Time between two events": 0.03908853660345164,
+   "Delays between trades": 0.060065775439372346,
+   "Trading intensity and venues": 0.15248158713743648,
+   "Lifetime of cancelled orders": 0.17010210727645028
+  },
+  "importance by feature": {
+   "min_lifetime_cancel": 0.12515103150242174,
+   "NbTradeVenueMic": 0.06193241343847122,
+   "min_dt_TV1": 0.037956967719880295,
+   "10_p_time_two_events": 0.01364440990665074,
+   "max_time_two_events": 0.012638772153825898,
+   "MaxNbTradesBySecond": 0.012184621761026979,
+   "max_lifetime_cancel": 0.007509117936764062,
+   "10_p_lifetime_cancel": 0.0054403875443847895,
+   "90_p_lifetime_cancel": 0.004789609429722208,
+   "med_dt_TV1_TV3": 0.0042133515610018515,
+   "NbSecondWithAtLeatOneTrade": 0.003176082891795079,
+   "med_time_two_events": 0.0024777381792771918,
+   "75_p_lifetime_cancel": 0.0022702251398157318,
+   "med_dt_TV1_TV2": 0.001996426912675392,
+   "med_dt_TV1": 0.0014727008720692158,
+   "mean_dt_TV1_TV3": 0.001409861862743636,
+   "75_p_time_two_events": 0.001311423783835136,
+   "OTR": 0.0008128051068878844,
+   "MeanNbTradesBySecond": 0.0007755567385002521,
+   "min_dt_TV1_TV3": 0.0007642035439436423,
+   "mean_time_two_events": 0.00036934958045566903,
+   "min_time_two_events": 0.0003327526796557817,
+   "25_p_lifetime_cancel": 0.00015821338653544404,
+   "mean_dt_TV1_TV2": -8.553529577355056e-05,
+   "med_dt_TV1_TV4": -0.00011499752115318174,
+   "25_p_time_two_events": -0.00016645025009055515,
+   "min_dt_TV1_TV4": -0.00017282335395386316,
+   "min_dt_TV1_TV2": -0.00028514877249253,
+   "mean_dt_TV1_TV4": -0.00047374801494966533,
+   "mean_lifetime_cancel": -0.0012502219135923863,
+   "90_p_time_two_events": -0.0013995206200783732,
+   "mean_dt_TV1": -0.0022729798112438694,
+   "med_lifetime_cancel": -0.0027229215455105205,
+   "OCR": -0.006837270658509098,
+   "OMR": -0.007495840851796701
+  }
+ },
+ "fit_seconds_all_splits": {
+  "forest35": 1005.4890898969998,
+  "forest70w": 912.139434963,
+  "v2": 160.6117707530002,
+  "v3": 293.4610977980001,
+  "v3u": 291.39319972500016,
+  "xgb": 271.84995372699996
+ }
+}

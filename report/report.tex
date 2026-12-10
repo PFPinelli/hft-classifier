@@ -1,0 +1,635 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,array}
+\usepackage{graphicx}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{microtype}
+\PassOptionsToPackage{hyphens}{url}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.5em}
+\emergencystretch=2em
+\setlist{itemsep=0.1em, topsep=0.2em, leftmargin=1.3em}
+\renewcommand{\arraystretch}{1.12}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\code}[1]{\texttt{#1}}
+\graphicspath{{figures/}}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries Who are the high-frequency traders?}\\[0.4em]
+{\large A classifier of market participants, tested on traders it has never seen}\\[0.7em]
+Pierre-François Pinelli\\[0.3em]
+{\small Introduction to Machine Learning, MSc in Financial Engineering, EDHEC Business School, December 2026}
+\end{center}
+
+% =====================================================================================================
+\section{Introduction}
+
+\textbf{The problem.} The \emph{Autorité des marchés financiers} (AMF) must know which market participants
+trade at high frequency, because the law gives them specific duties. Today, its experts label by hand the
+participants they know, as HFT, MIX (high frequency part of the time) or NON HFT. This does not work for new
+participants. In the challenge ``Who are the high-frequency traders?'' \cite{challenge}, the AMF asks for a
+model that gives this class from the trading behaviour alone.
+
+\textbf{The difficulty.} Each participant leaves many rows of order-book statistics, and these rows are like a
+fingerprint. So a model can give the right class just by \emph{recognising} a participant it has already seen,
+without learning what makes a trader high-frequency. The benchmark of the AMF shows it: it classifies
+correctly 90.1\% of the traders it has already seen, but only 77.2\% of new traders. The
+score of the challenge platform rewards this recognition, because the test month contains the same
+participants with new names.
+
+\textbf{What I do.}
+\begin{enumerate}
+  \item I test every model on \textbf{traders it has never seen}: all the rows of a trader are either in the
+        training set or in the test set (Section~\ref{sec:protocol}).
+  \item I compare models with \textbf{paired tests on the 86 traders}, with one decision rule: a more complex
+        option replaces a simpler one only if it is significantly better; when two options are tied, I keep
+        the one that fits the problem best.
+  \item I build a \textbf{simple model}: gradient-boosted trees (LightGBM, default settings) on the 35
+        features and on 35 features that compare a trader with the other traders of the same stock and day.
+        The model is trained with \textbf{one weight per trader}, so that the loss counts each trader once,
+        like the label and like the evaluation. The class of a trader is the most likely one after averaging
+        the probabilities of its rows.
+\end{enumerate}
+
+\textbf{Main results.} On traders never seen, the model classifies 81.9\% of the traders correctly
+(95\% interval 74.4--88.8\%), against 77.2\% for my reproduction of the AMF benchmark
+($p = 0.040$). Its balanced accuracy gains +8.5 points ($p =
+0.021$), and it finds 8.7 of the 15 HFT traders against 4.7 ($p =
+0.007$). The two models rank traders almost equally well (AUC of the HFT class 0.896 and
+0.920): the gain in decisions comes mostly from the decision rule. For the user, a team that reviews 20 participants from the ranking of the model finds
+11.7 of the 15 HFT traders, against 3.5 in random order. On the challenge platform, where the
+test month contains the same participants with new names, the final model scores 0.952 (micro-F1); the
+AMF reports about 0.90 for its benchmark.
+
+\textbf{Outline.} Section~\ref{sec:product} presents the product and the benchmark, Section~\ref{sec:data}
+the data, Section~\ref{sec:method} the method and Section~\ref{sec:protocol} the evaluation protocol.
+Section~\ref{sec:results} gives the results, Section~\ref{sec:robust} the robustness checks and
+Section~\ref{sec:limits} the limits. Every number of this report is written by the code and inserted
+automatically.
+
+% =====================================================================================================
+\section{The product and the benchmark}
+\label{sec:product}
+
+\textbf{Who uses it, and for which decision.} The client is the market surveillance team of a regulator like
+the AMF. Under MiFID II, a firm that uses a high-frequency technique (on average at least 2 messages per
+second on one instrument, or 4 per second on one venue) must be authorised, must control its algorithms and
+must keep a record of every order \cite{mifid}. So the regulator first needs to know who these firms are. The
+product helps for one decision: \emph{which participants should the team look at first}. Each week, it gives
+every participant a class, three scores (the average of the probabilities of its rows; they sum to 1, but they
+are not calibrated by construction, see Section~\ref{sec:value}), and a ranking by HFT score. Then an analyst
+confirms or rejects.
+
+\textbf{What it replaces.} Today, the experts label by hand the participants they know. For new participants,
+or for markets where nobody has looked at the players, there is no label: this is exactly the case the AMF
+gives for the challenge.
+
+\textbf{The benchmark.} I compare the model with the method that the AMF published with the challenge
+\cite{challenge}: a random forest gives a class to each row, then a trader is HFT if at least 85\% of its rows
+vote HFT, MIX if at least 50\% of its rows vote MIX, and NON HFT otherwise. The AMF does not publish its code,
+so I use \emph{my reproduction}: the same thresholds, with 100 trees and at least 5 rows per leaf (my
+choice). ``The benchmark'' below always means this reproduction. I also report two simpler references: always
+answer the majority class, and a rule that a regulator could write by hand (a tree of depth 2 on the median
+order-to-trade and order-to-cancel ratios of each trader).
+
+% =====================================================================================================
+\section{The data}
+\label{sec:data}
+
+\textbf{Source and period.} The data come from Challenge Data no.~50, given by the AMF on the ENS platform
+\cite{challenge}. They cover equity markets (the AMF study cited on the page is about Euronext Paris). Each
+file covers about one month, and the training month is before the test month. Stocks, days and participants
+are anonymised, and the participants have new names in the test file.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{lrrrl}
+\toprule
+File & Rows & Traders & Days & Content \\
+\midrule
+\code{x\_train.csv} & 105,782 & 86 & 22 & 35 features per row, 119 stocks \\
+\code{y\_train.csv} & 86 & 86 & & class of each trader: 47 NON HFT, 24 MIX, 15 HFT \\
+\code{x\_test.csv} & 85,304 & 85 & 18 & same features, classes hidden \\
+\bottomrule
+\end{tabular}
+\caption{The three files. The classes were given by AMF experts.}
+\end{table}
+
+\textbf{Unit of observation.} One row is \emph{one trader on one stock during one day}. The class is a
+property of the trader. A trader has between 1 and 10,208 rows (median: 95 for a NON HFT trader, 2,330 for a
+MIX trader, 1,709 for an HFT trader). Counted in rows, the picture is the opposite: NON HFT traders are 55\%
+of the traders but only 21\% of the rows. \textbf{The real sample size is 86 traders, not 105,782 rows.}
+
+\textbf{The 35 features} (Appendix~\ref{app:features}) describe the order flow of the trader on this stock
+this day, in five families: order ratios (\code{OTR}, \code{OCR}, \code{OMR}); time between two events in
+the order book (8 statistics); lifetime of cancelled orders (8 statistics); trading intensity and venues
+(number of venues, trades per second, seconds with at least one trade); delays between trades on the main
+venue, and between the main venue and three other venues (12 statistics).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{data_missing.png}
+\caption{Left: share of missing values for the 14 features that have some. Centre and right: the
+order-to-trade ratio, raw and after a logarithm.}
+\label{fig:missing}
+\end{figure}
+
+\textbf{What the data look like, and what it means for the model.}
+\begin{itemize}
+  \item \textbf{Missing values have a meaning.} 14 features have some: \code{OMR} (45\% of the rows), the nine
+        delays between two venues (24\%), the delays on the main venue (4\%), \code{OTR} (2\%). For example,
+        the delay between venue 1 and venue 2 is missing for every row where the trader used only one venue:
+        this delay simply does not exist. Replacing it by an average would invent a behaviour.
+  \item \textbf{Heavy tails.} The median \code{OTR} is 7.3, its 99th percentile is 405 and its maximum is
+        17,561. Most features go over several orders of magnitude.
+  \item \textbf{The classes are separated by thresholds.} I rank the features with a Kruskal-Wallis test on
+        the median of each trader. The best ones are the number of venues ($H = 38.2$) and the shortest
+        lifetimes of cancelled orders ($H = 33.1$). NON HFT traders are apart from the others; HFT and MIX
+        overlap on every feature (Figure~\ref{fig:best}).
+  \item \textbf{Many features say the same thing.} The quantiles of the same quantity are almost copies: 9\%
+        of the pairs of features have a Spearman correlation above 0.8.
+  \item \textbf{Each trader has its own behaviour.} For the median feature, the trader explains 57\% of the
+        variance, and the stock and the day only 5\% (up to 15--20\% for delays and trading intensity).
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.72\textwidth]{data_features.png}
+\caption{The six features that separate the classes best: median per trader (log scale), by class. One dot
+per trader.}
+\label{fig:best}
+\end{figure}
+
+\textbf{Preparation.} I replace infinite values by missing values. I do not impute anything and I do not
+rescale anything (trees do not need it). The identifiers (trader, stock, day) are never used as features.
+Each row gets the class of its trader as label. The only new features are the 35 relative features of
+Section~\ref{sec:relative}; they are computed from the features of the other traders, never from the labels.
+
+% =====================================================================================================
+\section{Method}
+\label{sec:method}
+
+\subsection{The key difficulty: memorise the traders or learn what makes an HFT}
+\label{sec:trap}
+
+The test month very likely contains \emph{the same participants} with new names. There are 86 traders in one
+file and 85 in the other, with the same activity profile: the five most active traders have 464, 345, 264,
+229 and 116 rows per day in the training month, and 470, 347, 264, 227 and 118 in the test month. And it is
+easy to recognise a participant. I asked a random forest, trained on some days, which of the 86 traders
+produced a row of another day. It finds the right trader for 90.7\% of the rows, against
+9.6\% by always answering the most active trader (Figure~\ref{fig:trap}, left).
+
+So a model can be right \emph{for the wrong reason}. It can memorise ``trader 17 is HFT'' instead of learning
+what makes a trader HFT. On a trader already seen, both strategies give the right answer; on a new trader,
+only the second one works. My reproduction of the AMF benchmark loses 13 points on new traders
+(from 90.1\% to 77.2\%, Figure~\ref{fig:trap}, right); the AMF reports about 90\% for it on
+the platform, where the traders are known. \textbf{What the AMF needs is the probability to classify
+correctly a trader that is not in the training set, $P(\hat y_i = y_i \mid i \notin \text{training
+traders})$.} All my choices are made on this quantity.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.56\textwidth]{fingerprint.png}\hfill
+\includegraphics[width=0.39\textwidth]{trap.png}
+\caption{Left: from one row, a random forest finds the trader on days it has not seen. Right: the same methods
+on traders already seen (other days) and on traders never seen.}
+\label{fig:trap}
+\end{figure}
+
+\subsection{Candidate models and their assumptions}
+
+All the models below give a class to each row; then I get the class of a trader from its rows. I assume that
+the rows of a trader are draws of the same behaviour, and that the class of a trader does not change during
+the month.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.4cm} L L@{}}
+\toprule
+Model & What it assumes & What it means here \\
+\midrule
+Multinomial logistic regression & The log-odds of each class are a linear function of the features; needs
+imputation and rescaling & Bad shape for threshold effects; the missing values must be invented \\
+$k$ nearest neighbours & A distance on all the features makes sense & Features that say the same thing count
+several times; needs rescaling \\
+Random forest & Classes are constant by pieces; average of deep trees fitted on bootstrap samples & Works
+with thresholds, heavy tails and redundant features; probabilities come from votes \\
+Gradient-boosted trees (LightGBM, XGBoost, scikit-learn) & A sum of small trees, added one after the other;
+constant by pieces, and the same for any increasing transformation of a feature & Finds thresholds and
+their combinations; sends the missing values to the best side of each split \\
+\bottomrule
+\end{tabularx}
+\caption{Candidate row classifiers. The references and the AMF benchmark are in Section~\ref{sec:product}.}
+\label{tab:models}
+\end{table}
+
+The data favour trees: thresholds, heavy tails, missing values with a meaning, and redundant features
+(Section~\ref{sec:data}). The tests confirm it (Section~\ref{sec:robust}).
+
+\subsection{The final model}
+\label{sec:final}
+
+The model has four steps.
+\begin{enumerate}
+  \item \textbf{Features.} The 35 raw features and the 35 relative features (Section~\ref{sec:relative}):
+        70 in total.
+  \item \textbf{Row classifier.} \code{LGBMClassifier} with its default settings. The model keeps one score
+        $F_c$ per class, and a softmax turns the scores into probabilities: $\hat p(c\mid x) =
+        e^{F_c(x)}/\sum_k e^{F_k(x)}$. At each round $m$ and for each class, a small tree $f^{(m)}_c$ is
+        fitted to the errors $r_i = \mathbf{1}[y_i = c] - \hat p^{(m-1)}(c\mid x_i)$, that is the truth minus
+        the current prediction. These errors are the negative gradient of the multinomial log-loss. The tree
+        is added with a small weight $\eta$:
+        \[ F^{(m)}_c(x) = F^{(m-1)}_c(x) + \eta\, f^{(m)}_c(x), \qquad m = 1,\dots,M. \]
+        LightGBM also uses the second derivative to set the value of each leaf (a Newton step), and it grows
+        each tree leaf by leaf: it always splits the leaf that reduces the loss the most.
+  \item \textbf{One weight per trader.} The loss is not a sum over rows but a sum over traders:
+        \[ L = \sum_{t} \frac{1}{n_t} \sum_{i \in t} \ell\big(y_t, \hat p(\cdot \mid x_i)\big), \]
+        where $n_t$ is the number of rows of trader $t$ and $\ell$ the multinomial log-loss. In practice each
+        row gets the weight $w_i \propto 1/n_{t(i)}$, and the gradient $g_i$ and the second derivative $h_i$ of
+        each row are multiplied by $w_i$. So the value of a leaf becomes $-\sum_i w_i g_i / (\sum_i w_i h_i +
+        \lambda)$, and the starting point is the share of each class among the traders, not among the rows. I
+        scale the weights to average 1, because LightGBM also asks for a minimum sum of second derivatives in
+        each leaf; with weights $1/n_t$, this sum would be tiny and would block most splits.
+  \item \textbf{One class per trader.} $\hat y_t = \arg\max_c \frac{1}{n_t}\sum_{i\in t}\hat p(c\mid x_i)$:
+        I average the probabilities of the rows of the trader, and I take the most likely class. There is
+        no threshold.
+\end{enumerate}
+
+\textbf{Hyper-parameters.} $M = 100$ rounds, $\eta = 0.1$, at most 31 leaves per tree, at least 20 rows per
+leaf, all the features at each split. With three classes, this gives three trees per round, so 300 trees. I
+keep the default settings because a nested search does not improve them (Section~\ref{sec:robust}).
+
+\textbf{Why one weight per trader.} Without weights, a trader with 10,000 rows weighs 100 times more in the
+loss than a trader with 100 rows. Most NON HFT traders have few rows, so the model would be trained mostly on
+the behaviour of a few very active traders, while it is judged on all the traders, each counted once. With the
+weights, the unit of the label, the unit of the loss and the unit of the evaluation are the same: the trader.
+On traders never seen, the weights give 81.9\% against 82.2\% for the rows as they are
+($-$0.3 traders, $p = 0.869$; Brier score 0.274 against 0.277, $p =
+0.757$). The two options are not significantly different, so the decision rule does not choose
+between them on the score. I keep the weights because they give the model that matches the question: it
+estimates the class of a trader, not the class of a row.
+
+\textbf{Why boosting, and not the forest of the benchmark.} With the same 70 features, the same weights and
+the same average, the forest classifies 80.8\% of the traders against 81.9\% for LightGBM ($p =
+0.267$) and finds 52\% of the HFT traders against 58\%. LightGBM
+gives better scores: Brier score 0.274 against 0.306 ($p = 0.006$;
+Nadeau--Bengio $p = 0.021$). It is also 4 times faster to train
+(6.2~s against 24.2~s on the whole training month). So the decision rule supports boosting
+for the quality of the scores, not for the classes.
+
+\textbf{Why LightGBM, and not XGBoost.} With the same features, weights and rule, XGBoost (default settings:
+trees of depth 6, $\eta = 0.3$) classifies 81.2\% of the traders against 81.9\% ($p =
+0.603$), with a Brier score of 0.279 against 0.274 ($p = 0.312$). The
+two libraries are equivalent on this problem. I measured the time to train once on the whole training month
+(Table~\ref{tab:timing}). With the default settings, XGBoost takes 1.11 times the time of
+LightGBM; with the same trees (31 leaves grown leaf by leaf, $\eta = 0.1$), 1.29 times. In the
+evaluation itself, the 50 fits took 293~s for LightGBM and 272~s for XGBoost. So at this size the
+difference in speed is too small to decide. I keep LightGBM by the decision rule: nothing justifies a
+change.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabular}{lr}
+\toprule
+Model (70 features, trader weights, whole training month) & Seconds \\
+\midrule
+LightGBM, default settings & 6.2 \\
+XGBoost, default settings & 6.9 \\
+XGBoost, same trees as LightGBM & 8.0 \\
+Random forest of the benchmark & 24.2 \\
+\midrule
+LightGBM, 1 core & 10.0 \\
+XGBoost, 1 core & 10.5 \\
+\bottomrule
+\end{tabular}
+\caption{Time to train once (median of 5 fits, 105,782 rows, 2 cores).}
+\label{tab:timing}
+\end{table}
+
+What the speed of boosting does give is the possibility to \textbf{retrain often}. One fit takes a few
+seconds, so the model can be retrained each month when new labels arrive, or trained separately for
+different market regimes (calm and stressed months, for example) if the AMF labels traders in each regime.
+This holds for both libraries, and it is 4 times cheaper than with the forest. Speed also
+decides how many checks I can afford: one comparison on traders never seen is 50 fits (5 folds, 10 splits),
+and the nested search of Section~\ref{sec:robust} is about 1,800 fits.
+
+\subsection{Relative features}
+\label{sec:relative}
+
+On a busy day or on a liquid stock, everyone cancels faster. So a raw value mixes the trader and the day. Let
+$s(x) = \operatorname{sign}(x)\log(1+|x|)$, and let $C(i)$ be the rows with the same stock and the same day
+as row $i$ (row $i$ included). For each feature $j$, the relative feature is
+\[ z_{i,j} = s(x_{i,j}) - \frac{1}{|C(i)|}\sum_{l\in C(i)} s(x_{l,j}). \]
+I take the logarithm first, because then an effect that multiplies everyone becomes a shift for everyone,
+and the subtraction removes it. Example: a trader cancels after 10~ms, and the typical trader of the day after
+200~ms, so $z \approx \ln(1/20) = -3$. On a day when everyone is twice as fast (5~ms against 100~ms), $z$ is
+still $-3$. In statistics, this is the within transformation of a panel with stock-by-day fixed effects. A
+trader alone on its stock and day gets missing relative features. I use the features of the other traders,
+never their labels. Note that ``the other traders'' are the traders \emph{of the file} (86 in training, 85 in
+the test file), not the whole market; in use, the reference group would be every participant the regulator
+sees, which may shift these features.
+
+% =====================================================================================================
+\section{Evaluation protocol}
+\label{sec:protocol}
+
+\textbf{Out-of-sample split by trader.} I split the 86 traders into 5 groups, with the same share of each
+class in each group. A model trained on 4 groups classifies the traders of the fifth group; it has never seen
+any of their rows. I repeat the split 10 times at random, so each trader is predicted 10 times by models that
+never saw it. The days are anonymised codes and cannot be put in order, so a split in time inside the
+training month is not possible. The split by trader is the one that matches the use of the product.
+
+\textbf{Metrics.} \emph{Accuracy} is the share of traders in the right class (the micro-F1 of the challenge is
+equal to accuracy when each trader has one class). \emph{Balanced accuracy} is the mean recall of the three
+classes; it is needed because always answering NON HFT already gives 54.7\%. I also read the
+\emph{recall of the HFT class}, and the one-against-rest \emph{ROC AUC}, which is the probability that a trader
+of the class gets a higher score than a trader of another class. Finally, the \emph{Brier score},
+$\sum_c (\hat p_{t,c} - \mathbf{1}[y_t = c])^2$ for each trader (between 0 and 2), measures the quality of the
+three probabilities. It is a proper scoring rule, and it is the most sensitive metric on 86 traders.
+
+\textbf{Paired tests.} Two models classify the same traders. So, for each trader $t$, I compute the difference
+of score between the two models, averaged over the 10 splits: $d_t$. I test $H_0: \mathbb{E}[d_t] = 0$ with
+a sign-flip permutation test. Under $H_0$, each $d_t$ has the same chance to be $+d_t$ or $-d_t$. I change the
+signs at random 100,000 times, and the two-sided p-value is the share of draws with $|\bar d^{(b)}| \ge |\bar
+d|$. With one split and a score of 0 or 1, this is exactly the McNemar test \cite{dietterich}. The groups share
+training data, so I also report the corrected resampled t-test of Nadeau and Bengio \cite{nadeau}, which is
+more cautious. Intervals are 95\% bootstrap intervals over the traders.
+
+\textbf{Decision rule.} A more complex option replaces a simpler one only if it is significantly better at
+5\% (on the Brier score when both options give probabilities, and with an accuracy that is not lower). When
+the test cannot separate two options, the score does not decide, and I keep the option that matches the
+problem best (for example, the trader weights of Section~\ref{sec:final}). One choice of the final model does
+not pass its test with the weights: the relative features (Section~\ref{sec:limits} says why I keep them).
+
+\textbf{How I avoid leakage.} (i) No identifier is a feature. (ii) All the rows of a trader are on the same
+side of every split. (iii) The hyper-parameters are chosen inside each training set (nested validation). (iv)
+The relative features use no label. (v) I never used the test file or the score of the platform to choose
+anything.
+
+% =====================================================================================================
+\section{Results}
+\label{sec:results}
+
+\subsection{Performance on traders never seen}
+
+Table~\ref{tab:perf} gives the results of all the models, Table~\ref{tab:tests} the paired tests and
+Figure~\ref{fig:steps} the steps one by one. The final model classifies 81.9\% of the traders, against
+77.2\% for the AMF benchmark (+4.0 traders, $p = 0.040$). Its balanced accuracy
+gains +8.5 points ($p = 0.021$), and its Brier score is the best of all the models.
+
+\begin{table}[htbp]
+\centering\footnotesize\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lccccc}
+\toprule
+Traders never seen & Accuracy [95\% CI] & Balanced acc. & HFT recall & AUC HFT & Brier \\
+\midrule
+Majority class & 54.7 [44.2, 65.1] & 33.3 & 0 & & \\
+Depth-2 rule on two ratios & 67.3 [58.3, 76.0] & 54.7 & 31 & & 0.507 \\
+AMF benchmark (forest + thresholds) & 77.2 [69.0, 85.1] & 66.8 & 31 & 0.896 & 0.305$^{*}$ \\
+Same forest, average of probabilities & 80.6 [72.8, 87.9] & 74.3 & 55 & 0.888 & 0.312 \\
+Forest, 70 features, trader weights & 80.8 [72.8, 88.3] & 73.2 & 52 & 0.888 & 0.306 \\
+LightGBM, 35 features & 80.6 [72.8, 87.8] & 73.9 & 57 & 0.925 & 0.279 \\
+LightGBM, 70 features, rows as they are & 82.2 [74.4, 89.3] & 75.9 & 55 & 0.905 & 0.277 \\
+XGBoost, 70 features & 81.2 [73.6, 88.3] & 74.8 & 59 & 0.914 & 0.279 \\
+\textbf{LightGBM, 70 features (final)} & \textbf{81.9} [74.4, 88.8] & \textbf{75.3} & \textbf{58} & 0.920 & \textbf{0.274} \\
+\bottomrule
+\end{tabular}
+\caption{Results on traders never seen (in \%, except AUC and Brier score; a lower Brier score is better).
+Every LightGBM, XGBoost and 70-feature forest line uses trader weights unless stated. The two forests on
+35 features are the forest of the benchmark, trained on the rows as they are. $^{*}$Vote shares used as
+probabilities.}
+\label{tab:perf}
+\end{table}
+
+\begin{table}[htbp]
+\centering\footnotesize\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lcccc}
+\toprule
+Comparison & Gain (traders) & 95\% CI & $p$, permutation & $p$, Nadeau--Bengio \\
+\midrule
+Depth-2 rule vs majority class & +10.9 & [+4.0, +18.0] & 0.003 & 0.013 \\
+AMF benchmark vs depth-2 rule & +8.5 & [+2.1, +15.2] & 0.015 & 0.090 \\
+LightGBM 35 features vs AMF benchmark & +2.9 & [$-$0.4, +6.8] & 0.149 & 0.308 \\
+Relative features (70 vs 35) & +1.1 & [$-$0.1, +2.6] & 0.148 & 0.558 \\
+\textbf{Final model vs AMF benchmark} & \textbf{+4.0} & [+0.6, +8.0] & \textbf{0.040} & 0.199 \\
+Final model vs forest, 70 features & +0.9 & [$-$0.4, +2.4] & 0.267 & 0.644 \\
+Trader weights vs rows as they are & $-$0.3 & [$-$2.7, +1.7] & 0.869 & 0.870 \\
+XGBoost vs LightGBM & $-$0.6 & [$-$2.4, +1.0] & 0.603 & 0.754 \\
+\bottomrule
+\end{tabular}
+\caption{Paired comparisons on accuracy, traders never seen. Brier score: relative features $p =
+0.377$ (second test 0.582); final model vs forest with 70 features $p =
+0.006$; trader weights $p = 0.757$; XGBoost $p = 0.312$.}
+\label{tab:tests}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.75\textwidth]{steps.png}
+\caption{Accuracy on traders never seen, step by step, with 95\% bootstrap intervals over the traders.}
+\label{fig:steps}
+\end{figure}
+
+\subsection{Where the gain over the benchmark comes from}
+
+The model finds 58\% of the HFT traders, against 31\% for the benchmark.
+\textbf{But the ranking is almost the same}: the AUC of the HFT class is 0.896 for the benchmark and
+0.920 for the model, and the curves are close (Figure~\ref{fig:roc}). So the gain comes mostly from
+the decision rule. The benchmark calls a trader HFT only if 85\% of its rows vote HFT. Traders seen
+in training reach this level, but new traders rarely do. The average of probabilities has no such threshold.
+I checked it: the forest of the benchmark with the average finds 55\% of the HFT traders,
+and gains +7.6 points of balanced accuracy ($p = 0.033$). On the 15 HFT
+traders, the difference with the benchmark is +4.0 traders found (interval [+1.4, +7.0],
+$p = 0.007$), and in none of the 10 splits does the benchmark find an HFT trader that the model misses.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.98\textwidth]{roc.png}
+\caption{One-against-rest ROC curves on traders never seen (mean over the 10 splits).}
+\label{fig:roc}
+\end{figure}
+
+\subsection{What drives the predictions}
+
+To see what the model uses, I scramble one family of features at a time and I measure the loss of quality on
+traders never seen (permutation importance, Figure~\ref{fig:drivers}). The most important families are
+the lifetime of cancelled orders (Brier score $+$0.17) and trading intensity and venues
+($+$0.15); then come the delays between trades ($+$0.06) and the time between events
+($+$0.04). The order ratios add nothing once the other families are known ($-$0.01), even if
+they are the first thing a regulator looks at. The three most useful single features are
+\code{min\_lifetime\_cancel}, \code{NbTradeVenueMic} and \code{min\_dt\_TV1}. This matches the definition of the activity (very fast, and present on many venues) and
+the criteria used by the AMF itself \cite{goudarzi}. So the model relies on the features that define the
+activity. This does not show that it never recognises traders: like every flexible model, it gains more than
+the benchmark on traders already seen (Section~\ref{sec:robust}).
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.58\textwidth]{importance.png}\hfill
+\includegraphics[width=0.33\textwidth]{confusion.png}
+\caption{Left: loss of quality when a family of features is scrambled. Right: confusion matrix on traders
+never seen (average number of traders over the 10 splits; rows are the true classes).}
+\label{fig:drivers}
+\end{figure}
+
+The errors are on the neighbouring class: out of the 15 HFT traders, 8.7 are found, 4.2 are
+classified MIX and 2.1 NON HFT. MIX means high-frequency part of the time, so the line between HFT and
+MIX is also where the labels of the experts are the least clear.
+
+\subsection{Value for the user}
+\label{sec:value}
+
+A team that reviews 20 of the 86 participants in no particular order finds on average 3.5 of the
+15 HFT traders. If it starts from the top of the ranking of the model (on traders never seen), it finds
+11.7; in random order it would need about 67 reviews to find as many. This value
+comes from ranking by behaviour, and every tree model gives it: the vote shares of the benchmark, used as a
+ranking, find 10.6 (difference +1.1, interval [$-$0.9, +3.2], $p =
+0.264$). What the model adds is the class: it calls HFT 58\% of the HFT traders,
+against 31\%. The scores are not calibrated by construction; on new traders, when the HFT
+score is above 0.5, 83\% of the traders are HFT, for a mean score of 83\%
+(expected calibration error of the top class: 0.030).
+
+% =====================================================================================================
+\section{Robustness}
+\label{sec:robust}
+
+Table~\ref{tab:choices} gives every modelling choice with the alternative I tested and the result. All the
+tests are on traders never seen, with the protocol of Section~\ref{sec:protocol}.
+
+\begin{table}[htbp]
+\centering\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.0cm} >{\raggedright\arraybackslash}p{3.5cm} L >{\raggedright\arraybackslash}p{2.2cm}@{}}
+\toprule
+Choice & Alternative tested & Result on traders never seen & Decision \\
+\midrule
+Trees$^{\dagger}$ & Logistic regression & Random forest 80.6\% vs 75.2\% ($p = 0.016$); boosting: Brier 0.290 vs 0.363 ($p = 0.008$) & trees \\
+Trees$^{\dagger}$ & $k$ nearest neighbours & 74.0\%, not better than logistic regression ($p = 0.64$) & trees \\
+Boosting & Random forest, same features, weights and rule & 80.8\% vs 81.9\% ($p = 0.267$), Brier 0.306 vs 0.274 ($p = 0.006$) & boosting, for its scores \\
+LightGBM & XGBoost (depth 6, $\eta = 0.3$) & 81.2\% vs 81.9\% ($p = 0.603$; Brier $p = 0.312$); about the same training time & same; keep LightGBM \\
+Trader weights & Rows as they are & 82.2\% vs 81.9\% ($p = 0.869$; Brier $p = 0.757$) & weights, for coherence \\
+Average of probabilities & Thresholds of the AMF & HFT recall 55\% vs 31\% with the same forest; balanced accuracy $p = 0.033$ & average \\
+Relative features & 35 raw features only & +1.1 traders ($p = 0.148$, Brier $p = 0.377$); before the weights: $+1.9$ traders ($p = 0.031$) & kept, for their meaning (Section~\ref{sec:limits}) \\
+All the rows$^{\dagger}$ & One summary row per trader & $+1.8$ traders for the rows, not significant ($p = 0.47$) & rows \\
+Default settings$^{\ddagger}$ & Nested search, 36 combinations & 82.1\% vs 82.2\%; Brier slightly worse ($p = 0.045$); 19 different optima in 50 runs & defaults \\
+31 leaves, 100 rounds$^{\dagger}$ & 8 leaves, 1,000 rows per leaf, fewer or 300 rounds & Same score: no sign of overfitting & defaults \\
+One model, 3 classes$^{\dagger}$ & Two stages (HFT activity, then HFT vs MIX) & $+0.5$ traders ($p = 0.69$) & one model \\
+One observation per row$^{\dagger}$ & One observation per day & $+0.2$ traders ($p = 0.75$) & per row \\
+\bottomrule
+\end{tabularx}
+\caption{Every modelling choice and its test. $^{\dagger}$Development phase: gradient boosting of
+scikit-learn or LightGBM on the 35 features, rows as they are. $^{\ddagger}$Final pipeline before the trader
+weights were added (LightGBM, 70 features, rows as they are). The other lines are on the final pipeline.}
+\label{tab:choices}
+\end{table}
+
+Three points make the result robust.
+\begin{itemize}
+  \item \textbf{The model is not tuned on the test.} The default settings are kept because the nested search
+        does not beat them; if I had chosen the settings on the evaluation groups, I would have shown 0.809
+        instead of 0.794 on the 35 features. This is the leak that nested validation avoids. The search was run
+        before the trader weights were added, with 1,800 fits; I did not run it again.
+  \item \textbf{The result does not depend on the library or on the weights.} XGBoost gives the same score,
+        the rows without weights give the same score, more constrained trees do not do better (so LightGBM does
+        not overfit), and the forest with the same rule, features and weights makes the same decisions.
+  \item \textbf{The evaluation behaves as expected.} Every method is better on traders already
+        seen: $+13$ points for the AMF benchmark, $+15$ for the model
+        (96.9\% on known traders; $+15$ without the weights). A flexible model is better at
+        recognising traders, which is why I never choose a model on known traders. On the challenge platform,
+        where the traders are known, the final model scores 0.952, against 0.929 for the same model trained
+        on the rows as they are (the two differ on 2 of the 85 test traders). I submitted the
+        final model after choosing it, so this score played no role in the choice.
+\end{itemize}
+
+% =====================================================================================================
+\section{Limits and further work}
+\label{sec:limits}
+
+\begin{itemize}
+  \item \textbf{Small sample.} With 86 traders, one trader changes the accuracy by 1.2 points, and the
+        interval of the final model goes from 74.4\% to 88.8\%. The gain over the benchmark is
+        tested with the permutation test ($p = 0.040$) and with the more cautious Nadeau--Bengio
+        test ($p = 0.199$).
+  \item \textbf{Fragile gain of the relative features.} I adopted them during development, where they passed the
+        main test ($+1.9$ traders, $p = 0.031$) but not the second one. With the trader weights, their gain is
+        smaller and passes neither test (+1.1 traders, $p = 0.148$; second test $p =
+        0.558$). I keep them because they have a clear meaning (they remove the effect of the stock
+        and the day, which changes the raw values for everyone) and they cost nothing in score; but these data
+        do not show that they help.
+  \item \textbf{Many comparisons.} During development I evaluated about 60 variants on the same 86 traders,
+        and I saw that the relative features helped before their final test. So the $p$-values are nominal:
+        they do not correct for this search. Even for the five main comparisons, a Bonferroni level of 1\%
+        is strict. Two results do not depend on the search: the gap between known and new traders, and the
+        effect of the decision rule.
+  \item \textbf{The trader weights.} I first tested the weights during development, where they did not
+        improve the score, and I left them out. I added them afterwards because they make the model coherent
+        with the question (one trader, one label, one vote in the loss), not because of a gain in score.
+  \item \textbf{My reproduction of the benchmark.} The AMF code is not public. My forest gives 90.1\%
+        on other days of the same month; the published 90\% is measured on the next month. So my forest may be
+        weaker than the one of the AMF. A platform score of my reproduction would settle it.
+  \item \textbf{New traders are simulated.} I hold out traders inside one month. There is no labelled month
+        with really new participants, and no validation in time, because the days cannot be ordered. The
+        relative features compare a trader with the traders of the file, not with the whole market.
+  \item \textbf{Labels and law.} The classes are labels given by experts, not the legal test of MiFID II.
+        The tool ranks; a person decides.
+\end{itemize}
+
+\textbf{With more time.} More traders and more months; a labelled month with really new participants, and
+one model per market regime if the labels allow it; decision thresholds based on the cost of a missed HFT
+and the cost of a useless review for the client; and the tuning study again with the trader weights, with a
+larger grid, when the sample allows it.
+
+% =====================================================================================================
+\section{Conclusion}
+
+The usual score of this challenge mostly measures how well a model recognises traders it has already seen.
+By testing every model on traders it has never seen, and by comparing models with paired tests, I built a
+simple model that answers the question of the AMF: it classifies 81.9\% of new traders correctly, finds
+58\% of the HFT traders instead of 31\%, and relies on the features that define
+high-frequency trading. The model is trained like it is judged, with one weight per trader. The result holds
+when I change the library, the weights, the size of the trees, the settings or the type of tree ensemble. For
+the AMF, it is a good basis for a pilot: a weekly ranking that finds about three times more high-frequency
+traders for the same review effort, and a model cheap enough to retrain every month.
+
+\begin{thebibliography}{9}\small
+\bibitem{challenge} Challenge Data, ENS. \emph{Who are the high-frequency traders?} by the Autorité des
+marchés financiers, challenge no.~50. \url{https://challengedata.ens.fr/challenges/50}
+\bibitem{mifid} Commission Delegated Regulation (EU) 2017/565, Article 19 (definition of a high-frequency
+algorithmic trading technique); Directive 2014/65/EU (MiFID II), Article 17.
+\bibitem{goudarzi} M.~Goudarzi and F.~Bazzana (2023). Identification of high-frequency trading: a machine
+learning approach. \emph{Research in International Business and Finance}, 66, 102078.
+\bibitem{dietterich} T.~G.~Dietterich (1998). Approximate statistical tests for comparing supervised
+classification learning algorithms. \emph{Neural Computation}, 10(7), 1895--1923.
+\bibitem{nadeau} C.~Nadeau and Y.~Bengio (2003). Inference for the generalization error. \emph{Machine
+Learning}, 52(3), 239--281.
+\bibitem{friedman} J.~H.~Friedman (2001). Greedy function approximation: a gradient boosting machine.
+\emph{Annals of Statistics}, 29(5), 1189--1232.
+\bibitem{lightgbm} G.~Ke et al.\ (2017). LightGBM: a highly efficient gradient boosting decision tree.
+\emph{NeurIPS} 30.
+\bibitem{xgboost} T.~Chen and C.~Guestrin (2016). XGBoost: a scalable tree boosting system. \emph{KDD}.
+\end{thebibliography}
+
+% =====================================================================================================
+\clearpage
+\appendix
+\section{The 35 features}
+\label{app:features}
+
+Missing: share of rows with a missing value. $H$: Kruskal-Wallis statistic on the median of each trader (a
+larger value means a better separation of the classes). Last two columns: share of the variance explained by
+the stock and the day, and by the trader.
+
+\begin{center}\small
+\input{features_table.tex}
+\end{center}
+
+\end{document}

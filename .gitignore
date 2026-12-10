@@ -1,0 +1,14 @@
+# challenge data: not redistributed, download it from the challenge page (see README)
+data/
+# disk cache of the fitted predictions (HFT_CACHE_DIR)
+cache/
+# Python, notebooks, LaTeX
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+report/*.aux
+report/*.log
+report/*.out
+report/*.toc
+# quick test outputs
+results/*_quick.json

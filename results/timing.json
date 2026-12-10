@@ -1,0 +1,65 @@
+{
+ "machine": "x86_64, 2 cores",
+ "rows": 105782,
+ "repeats": 5,
+ "median seconds": {
+  "LightGBM, default settings": 6.179067180999482,
+  "XGBoost, default settings": 6.8744960660005745,
+  "XGBoost, same trees as LightGBM": 7.995011412999702,
+  "Random forest of the benchmark": 24.198631368999486,
+  "LightGBM, 1 core": 9.960823628999606,
+  "XGBoost, 1 core": 10.454336762999446,
+  "Random forest of the benchmark, 35 features, rows as they are": 23.54144739000003
+ },
+ "all seconds": {
+  "LightGBM, default settings": [
+   5.45,
+   5.39,
+   6.32,
+   7.07,
+   6.18
+  ],
+  "XGBoost, default settings": [
+   6.39,
+   7.04,
+   6.87,
+   6.96,
+   6.31
+  ],
+  "XGBoost, same trees as LightGBM": [
+   7.86,
+   7.61,
+   8.0,
+   8.02,
+   10.14
+  ],
+  "Random forest of the benchmark": [
+   24.05,
+   24.2,
+   24.31,
+   24.64,
+   23.83
+  ],
+  "LightGBM, 1 core": [
+   9.71,
+   9.96,
+   10.39,
+   10.93,
+   9.79
+  ],
+  "XGBoost, 1 core": [
+   9.77,
+   10.5,
+   10.45,
+   10.34,
+   10.51
+  ],
+  "Random forest of the benchmark, 35 features, rows as they are": [
+   23.12,
+   23.54,
+   22.43,
+   24.17,
+   25.23
+  ]
+ }
+}
